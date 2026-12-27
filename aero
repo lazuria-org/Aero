@@ -3,8 +3,8 @@
 set -euo pipefail
 trap 'exit 2' ERR
 cd "$(dirname "$0")"
-if [[ ! ${1:-} =~ ^(build|test|playtest|check)$ || ( $1 != playtest && $# != 1 ) ]]; then
-  echo 'usage: ./aero build|test|playtest [OPTIONS]|check' >&2
+if [[ ! ${1:-} =~ ^(build|test|playtest|check|consumer|pixels|lab|chamber|profile)$ || ( $1 =~ ^(build|test|check)$ && $# != 1 ) ]]; then
+  echo 'usage: ./aero build|test|playtest [OPTIONS]|check|consumer DIR|pixels|lab|chamber|profile' >&2
   exit 2
 fi
 export JAVA_HOME=${JAVA_HOME:-$HOME/.local/share/jdk/21}
@@ -33,6 +33,23 @@ if [[ $1 != test ]]; then
   mkdir -p build
   cp "$work/aero.jar" build/aero.jar
 fi
+case $1 in
+  lab|chamber|profile)
+    "$sdk/experiment.sh" "$work/aero.jar" src/playtest/lab "$1" "${2:-tower}" "${3:-768}"
+    exit 0 ;;
+  pixels)
+    bridge=${WL_RUNTIME:-$HOME/.local/share/worldline/independent-3}/src/oracles/rendering
+    clang -O2 -fPIC -shared -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" \
+      "$bridge/native/worldline_render_gl.c" -o "$work/gl.so" -lEGL -lGL
+    compile -cp "$work/aero.jar" -d "$work/render" \
+      "$bridge/bridge/worldline/render/bridge/WorldlineGlBridge.java" src/playtest/render/Pixels.java
+    LIBGL_ALWAYS_SOFTWARE=1 "$jdk/java" -cp "$work/render:$work/aero.jar" Pixels "$work/gl.so"
+    exit 0 ;;
+  consumer)
+    compile -cp "$work/aero.jar" -d "$work/consumer" src/test/java/Consumer.java
+    "${GAME_JDK:-$JAVA_HOME}/bin/java" -cp "$work/consumer:$work/aero.jar" Consumer "${2:?models folder}"
+    exit 0 ;;
+esac
 if [[ $1 == build ]]; then
   echo build/aero.jar
   exit 0
@@ -47,6 +64,7 @@ if [[ $1 != playtest ]]; then
     tests=$work/tests
   fi
   "$jdk/java" -cp "$tests:$work/aero.jar" CurveTest || exit 1
+  "$jdk/java" -cp "$tests:$work/aero.jar" ModelTest || exit 1
 fi
 if [[ $1 == test ]]; then exit 0; fi
 mode=$1
