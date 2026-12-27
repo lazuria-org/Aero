@@ -1,0 +1,38 @@
+#!/bin/bash
+# Java 21 builds a Java 8 library. Only the external check needs the Worldline kit.
+set -euo pipefail
+trap 'exit 2' ERR
+cd "$(dirname "$0")"
+if [[ $# != 1 || ! $1 =~ ^(build|test|check)$ ]]; then echo 'usage: ./aero build|test|check' >&2; exit 2; fi
+export JAVA_HOME=${JAVA_HOME:-$HOME/.local/share/jdk/21}
+jdk=$JAVA_HOME/bin
+work=$(mktemp -d /dev/shm/aero-XXXXXX)
+trap 'rm -rf "$work"' EXIT
+compile() {
+  "$jdk/javac" --release 8 -Xlint:all,-options -Werror -encoding UTF-8 -proc:none "$@"
+}
+package() {
+  "$jdk/jar" --create --date=2020-01-01T00:00:00Z --file "$work/$1.jar" -C "$work/$1" .
+}
+compile -classpath "$work" -d "$work/aero" src/aero/animation/*.java
+package aero
+if [[ $1 == build ]]; then
+  mkdir -p build
+  cp "$work/aero.jar" build/aero.jar
+  echo build/aero.jar
+  exit 0
+fi
+[[ $("$jdk/jdeps" --print-module-deps "$work/aero.jar") == java.base ]]
+compile -cp "$work/aero.jar" -d "$work/tests" test/*.java
+"$jdk/java" -cp "$work/tests:$work/aero.jar" CurveTest || exit 1
+if [[ $1 == test ]]; then exit 0; fi
+sdk=${WORLDLINE_SDK:-$HOME/.local/share/worldline/v1}
+if [[ ! -x $sdk/wl || $("$sdk/wl" version) != worldline-v1 ]]; then
+  echo 'Set WORLDLINE_SDK to the installed Worldline v1 kit.' >&2
+  exit 2
+fi
+compile -cp "$work/aero.jar:$sdk/probe.jar" -d "$work/driver" worldline/WorldlineProbe.java
+package driver
+rc=0
+"$sdk/wl" check "$work/aero.jar" "$work/driver.jar" || rc=$?
+exit "$rc"

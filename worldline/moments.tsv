@@ -1,0 +1,13 @@
+worldline-v1	b1.7.3	piston-height-v1
+cycle	8 0
+end	7 1
+first	0 0
+hold	4 0.5
+key	2 0
+last	7 0.5
+maximum	9223372036854775807 1
+minimum	-9223372036854775808 0
+negative	-1 0
+reentry	16 0.5
+rise	1 0.5
+start-return	5 0
