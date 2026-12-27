@@ -63,3 +63,17 @@ The reference is reviewed data. The first line binds it to the SHA-256 of the
 Moments file. Keep changes to answers separate from candidate optimizations.
 A pass covers these scalar values only. It says nothing about game compatibility,
 draw calls, GPU time or frame spikes.
+
+## Development cache
+
+Use a Worldline v1 kit that includes `bytecode.jar` and the native
+`playtest` command. Set WORLDLINE_SDK to that installation or use the
+default `~/.local/share/worldline/v1`. The development workflow shares
+compiled product, unit test, spec and probe bytecode across matching
+worktrees. Tests and both projection recordings still execute every time.
+
+    WL_CACHE_LOG=1 ./aero check
+    ./aero playtest --name=phase
+
+The default cache lives under /dev/shm. Set WORLDLINE_CACHE to a private
+directory for a separate namespace. Build and test remain JDK-only.

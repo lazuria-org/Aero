@@ -4,7 +4,9 @@ Keep repository artifacts in English. Use Java 8 APIs in the library. Keep
 product code in `src/main/java` and standalone JVM tests in `src/test/java`. The product must
 build with only a JDK and run without verification tools.
 
-Worldline is an installed development dependency. Keep `playtest.toml` at the
+Worldline is an installed development dependency. Use a native v1 kit with
+`bytecode.jar` for check and playtest. Keep cached compilation separate
+from actual test results and compare the packaged JAR with `./aero build`. Keep `playtest.toml` at the
 project root. Put Playtest specs in `src/playtest/java`, the optional native
 adapter in `src/playtest/probes` and its reviewed data in `src/playtest/resources`.
 Keep generated reports in `build/playtest`. Use the versioned public interface.

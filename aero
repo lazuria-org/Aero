@@ -18,8 +18,17 @@ package() {
   "$jdk/jar" --create --date=2020-01-01T00:00:00Z --file "$work/$1.jar" -C "$work/$1" .
 }
 shopt -s globstar
-compile -classpath "$work" -d "$work/aero" src/main/java/**/*.java
-package aero
+sdk=${WORLDLINE_SDK:-$HOME/.local/share/worldline/v1}
+if [[ $1 == playtest || $1 == check ]]; then
+  if [[ ! -x $sdk/playtest || ! -x $sdk/wl || ! -f $sdk/bytecode.jar || $("$sdk/wl" version) != worldline-v1 ]]; then
+    echo "Install the native Worldline v1 kit or point WORLDLINE_SDK to it." >&2
+    exit 2
+  fi
+  "$sdk/playtest" bake product src/main/java "$work/aero.jar"
+else
+  compile -classpath "$work" -d "$work/aero" src/main/java/**/*.java
+  package aero
+fi
 if [[ $1 != test ]]; then
   mkdir -p build
   cp "$work/aero.jar" build/aero.jar
@@ -30,22 +39,22 @@ if [[ $1 == build ]]; then
 fi
 if [[ $1 != playtest ]]; then
   [[ $("$jdk/jdeps" --print-module-deps "$work/aero.jar") == java.base ]]
-  compile -cp "$work/aero.jar" -d "$work/tests" src/test/java/**/*.java
-  "$jdk/java" -cp "$work/tests:$work/aero.jar" CurveTest || exit 1
+  if [[ $1 == check ]]; then
+    "$sdk/playtest" bake driver src/test/java "$work/tests.jar" "$work/aero.jar"
+    tests=$work/tests.jar
+  else
+    compile -cp "$work/aero.jar" -d "$work/tests" src/test/java/**/*.java
+    tests=$work/tests
+  fi
+  "$jdk/java" -cp "$tests:$work/aero.jar" CurveTest || exit 1
 fi
 if [[ $1 == test ]]; then exit 0; fi
-sdk=${WORLDLINE_SDK:-$HOME/.local/share/worldline/v1}
-if [[ ! -x $sdk/playtest || ! -x $sdk/wl || $("$sdk/wl" version) != worldline-v1 ]]; then
-  echo 'Set WORLDLINE_SDK to the installed Worldline v1 kit.' >&2
-  exit 2
-fi
 mode=$1
 shift
 "$sdk/playtest" test "$@" || exit $?
 cmp -s "$work/aero.jar" build/aero.jar || { echo 'Product changed during Playtest' >&2; exit 2; }
 if [[ $mode == playtest ]]; then exit 0; fi
-compile -cp "$work/aero.jar:$sdk/probe.jar" -d "$work/driver" src/playtest/probes/WorldlineProbe.java
-package driver
+"$sdk/playtest" bake driver src/playtest/probes "$work/driver.jar" "$work/aero.jar" "$sdk/probe.jar"
 rc=0
 "$sdk/wl" check "$work/aero.jar" "$work/driver.jar" || rc=$?
 exit "$rc"
