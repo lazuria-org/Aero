@@ -23,21 +23,33 @@ requires a Worldline checkout, SDK, launcher or game.
     Curve piston = new Curve(8, new int[] {0, 2, 5}, new float[] {0, 6, 6});
     float height = piston.sample(1, 0.5f);
 
-The height is 4.5 model units. Import [aero.animation.Curve](src/aero/animation/Curve.java).
+The height is 4.5 model units. Import [aero.animation.Curve](src/main/java/aero/animation/Curve.java).
 The caller owns the clock. Different instances can share the same channel and
 render in any order. Fraction 1 reaches the next whole tick, including at the
 end of the loop.
 
-## Verify the projection
+## Verify the public API
 
-Install the Worldline v1 development kit in WSL. The default directory is
-`$HOME/.local/share/worldline/v1`. Set WORLDLINE_SDK to use another installation.
+Install the Playtest-enabled Worldline v1 development kit in WSL. Its default
+directory is `$HOME/.local/share/worldline/v1`. Override it with WORLDLINE_SDK.
+Set PLAYTEST_HOME to the reviewed 0.3.1 distribution or install its runner
+under `$HOME/.local/share/playtest/0.3.1`. Setup and examples are in
+`lazuria-docs/docs/playtest/getting-started.md`.
 
+    ./aero playtest
+    ./aero playtest --name=phase
     ./aero check
 
-This builds the driver separately from the product and runs the installed kit.
-The [probe](worldline/WorldlineProbe.java) reports the sampled height for each
-[Moment](worldline/moments.tsv). The [reference](worldline/expected.tsv) uses
+The [Playtest spec](src/playtest/java/aero/PistonSpec.java) consumes the built
+JAR. [playtest.toml](playtest.toml) disables the game runtime explicitly.
+Run `playtest test` directly after `./aero build` with the kit on PATH.
+Reports land in `build/playtest/` as HTML, JSON and JUnit XML.
+
+## Check repeated observations
+
+`./aero check` runs the JVM tests, Playtest and an independent native comparison.
+The [probe](src/playtest/probes/WorldlineProbe.java) reports the sampled height for each
+[Moment](src/playtest/resources/moments.tsv). The [reference](src/playtest/resources/expected.tsv) uses
 the independent piecewise definition below. Let t be the tick plus fraction
 reduced to the interval [0,8).
 

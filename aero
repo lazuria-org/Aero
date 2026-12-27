@@ -1,9 +1,12 @@
 #!/bin/bash
-# Java 21 builds a Java 8 library. Only the external check needs the Worldline kit.
+# Java 21 builds a Java 8 library. Only playtest and check use development tools.
 set -euo pipefail
 trap 'exit 2' ERR
 cd "$(dirname "$0")"
-if [[ $# != 1 || ! $1 =~ ^(build|test|check)$ ]]; then echo 'usage: ./aero build|test|check' >&2; exit 2; fi
+if [[ ! ${1:-} =~ ^(build|test|playtest|check)$ || ( $1 != playtest && $# != 1 ) ]]; then
+  echo 'usage: ./aero build|test|playtest [OPTIONS]|check' >&2
+  exit 2
+fi
 export JAVA_HOME=${JAVA_HOME:-$HOME/.local/share/jdk/21}
 jdk=$JAVA_HOME/bin
 work=$(mktemp -d /dev/shm/aero-XXXXXX)
@@ -14,24 +17,34 @@ compile() {
 package() {
   "$jdk/jar" --create --date=2020-01-01T00:00:00Z --file "$work/$1.jar" -C "$work/$1" .
 }
-compile -classpath "$work" -d "$work/aero" src/aero/animation/*.java
+shopt -s globstar
+compile -classpath "$work" -d "$work/aero" src/main/java/**/*.java
 package aero
-if [[ $1 == build ]]; then
+if [[ $1 != test ]]; then
   mkdir -p build
   cp "$work/aero.jar" build/aero.jar
+fi
+if [[ $1 == build ]]; then
   echo build/aero.jar
   exit 0
 fi
-[[ $("$jdk/jdeps" --print-module-deps "$work/aero.jar") == java.base ]]
-compile -cp "$work/aero.jar" -d "$work/tests" test/*.java
-"$jdk/java" -cp "$work/tests:$work/aero.jar" CurveTest || exit 1
+if [[ $1 != playtest ]]; then
+  [[ $("$jdk/jdeps" --print-module-deps "$work/aero.jar") == java.base ]]
+  compile -cp "$work/aero.jar" -d "$work/tests" src/test/java/**/*.java
+  "$jdk/java" -cp "$work/tests:$work/aero.jar" CurveTest || exit 1
+fi
 if [[ $1 == test ]]; then exit 0; fi
 sdk=${WORLDLINE_SDK:-$HOME/.local/share/worldline/v1}
-if [[ ! -x $sdk/wl || $("$sdk/wl" version) != worldline-v1 ]]; then
+if [[ ! -x $sdk/playtest || ! -x $sdk/wl || $("$sdk/wl" version) != worldline-v1 ]]; then
   echo 'Set WORLDLINE_SDK to the installed Worldline v1 kit.' >&2
   exit 2
 fi
-compile -cp "$work/aero.jar:$sdk/probe.jar" -d "$work/driver" worldline/WorldlineProbe.java
+mode=$1
+shift
+"$sdk/playtest" test "$@" || exit $?
+cmp -s "$work/aero.jar" build/aero.jar || { echo 'Product changed during Playtest' >&2; exit 2; }
+if [[ $mode == playtest ]]; then exit 0; fi
+compile -cp "$work/aero.jar:$sdk/probe.jar" -d "$work/driver" src/playtest/probes/WorldlineProbe.java
 package driver
 rc=0
 "$sdk/wl" check "$work/aero.jar" "$work/driver.jar" || rc=$?
