@@ -1,0 +1,6 @@
+/build/
+/local/
+*.class
+*.jar
+*.trace
+hs_err_pid*.log
