@@ -76,7 +76,13 @@ public final class AeroClient extends Minecraft {
         final Model model;
         final double cycle;
         int frame, count=1, hits, uploads;
-        long elapsed;
+        long elapsed, sampling, submission, samplingStart;
+        private final Instances.Target single = (pose,x,y,z) -> {
+            long now=System.nanoTime();
+            sampling=now-samplingStart;
+            renderer.draw(pose,x,y,z);
+            submission=System.nanoTime()-now;
+        };
         boolean stream, icon;
 
         Machines(Model model, int texture) {
@@ -110,7 +116,8 @@ public final class AeroClient extends Minecraft {
             machines.begin();
             for (int i=0; i<count; i++) {
                 double t=(((i*5+frame)&7)/8.0+(frame%13)/256.0)*cycle;
-                machines.draw(stream ? reference : renderer,"working",t,
+                if (!tower) samplingStart=System.nanoTime();
+                machines.draw(stream ? reference : tower ? renderer : single,"working",t,
                     tower ? (i%6-3)*3.2 : -1.5, tower ? (i/36-8)*4.2 : -2,
                     tower ? (i/6%6-3)*3.2 : -1.5);
             }
@@ -230,7 +237,7 @@ public final class AeroClient extends Minecraft {
     private void profile(Machines m) throws Exception {
         int n=Integer.getInteger("frames",240);
         try (PrintWriter out=new PrintWriter("frames.tsv","UTF-8")) {
-            out.println("machines\tframe\tcallback_ns\tgame_ns\tpresent_ns\tgc_ms\tuploads\tpath");
+            out.println("machines\tframe\tcallback_ns\tgame_ns\tpresent_ns\tgc_ms\tuploads\tpath\tsingle_pose_ns\tsingle_submit_ns");
             int[] cases=Boolean.getBoolean("direct") ? new int[]{0,1,576,-576} : new int[]{0,1,576};
             for (int test : cases) {
                 int count=Math.abs(test);
@@ -239,7 +246,7 @@ public final class AeroClient extends Minecraft {
                 long[] times=new long[n], cost=new long[n];
                 m.count=count;
                 for (int i=-32; i<n; i++) {
-                    m.elapsed=0;
+                    m.elapsed=m.sampling=m.submission=0;
                     m.uploads=0;
                     m.hits=0;
                     m.frame=i+32;
@@ -254,7 +261,8 @@ public final class AeroClient extends Minecraft {
                     if (i<0) continue;
                     times[i]=end-start;
                     cost[i]=m.elapsed;
-                    out.println(count+"\t"+i+"\t"+m.elapsed+"\t"+(game-start)+"\t"+(end-game)+"\t"+(gc()-gc)+"\t"+m.uploads+"\t"+path);
+                    out.println(count+"\t"+i+"\t"+m.elapsed+"\t"+(game-start)+"\t"+(end-game)+"\t"+(gc()-gc)
+                            +"\t"+m.uploads+"\t"+path+"\t"+m.sampling+"\t"+m.submission);
                 }
                 Arrays.sort(times); Arrays.sort(cost);
                 int p99=(int)Math.ceil(.99*n)-1;
@@ -292,7 +300,9 @@ public final class AeroClient extends Minecraft {
         check(machine.vertices()==5472,"fixture");
         try (InputStream file=Files.newInputStream(PACK.resolve("retronism_megacrusher.png"));
              Texture texture=Texture.load(file,Texture.Origin.BOTTOM_LEFT)) {
+            long setup=System.nanoTime();
             Machines m=new Machines(machine,texture.id());
+            System.out.println("SETUP_NS "+(System.nanoTime()-setup));
             try {
                 register(m);
                 state(m);
