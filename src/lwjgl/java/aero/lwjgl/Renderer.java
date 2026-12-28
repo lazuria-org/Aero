@@ -65,6 +65,7 @@ public final class Renderer implements Instances.Target, AutoCloseable {
         glTexEnvi(GL_TEXTURE_ENV,GL_TEXTURE_ENV_MODE,GL_MODULATE);
         toggle(GL_LIGHTING,material.lit);
         toggle(GL_CULL_FACE,material.cull);
+        glFrontFace(GL_CCW);
         glCullFace(GL_BACK);
         boolean additive = material.blend == Material.Blend.ADDITIVE;
         boolean transparent = additive || material.blend == Material.Blend.TRANSLUCENT;

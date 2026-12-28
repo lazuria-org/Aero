@@ -19,6 +19,14 @@ public final class Animator {
     public double time() { return time; }
     public boolean finished() { return clip != null && !clip.looping() && time >= clip.length(); }
 
+    /** Replay the current animation, including events at time zero. */
+    public Animator restart() {
+        if (clip == null) throw new IllegalStateException("choose an animation first");
+        seek(name,0);
+        pending = true;
+        return this;
+    }
+
     /** Idempotent so the caller can choose a state on every tick. */
     public Animator play(String animation, double fade) {
         if (fade < 0 || !Double.isFinite(fade)) throw new IllegalArgumentException("fade");

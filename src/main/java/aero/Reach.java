@@ -24,11 +24,25 @@ final class Reach {
         }
         if (joints == 0 || n > 128) throw new IllegalArgumentException("invalid chain");
         for (int k=n-1; k>=0; k--) calculate(values,k);
+        // At full extension ordinary CCD only approaches a straight arm asymptotically.
+        // Aim each link directly on the first pass, starting at the root.
+        double length=0;
+        Pose.locate(world[tip],model.pivots[tip],point);
+        for (int k=1; k<=joints; k++) {
+            int i=chain[k];
+            Pose.locate(world[i],model.pivots[i],pivot);
+            length+=distance(point[0]-pivot[0],point[1]-pivot[1],point[2]-pivot[2]);
+            System.arraycopy(pivot,0,point,0,3);
+        }
+        boolean extend=distance(x-point[0],y-point[1],z-point[2])>=length-eps;
         for (int pass=0; pass<passes; pass++) {
-            for (int k=1; k<=joints; k++) {
-                Pose.locate(world[tip],model.pivots[tip],point);
+            boolean straighten = extend && pass==0;
+            for (int link=1; link<=joints; link++) {
+                int k=straighten ? joints+1-link : link;
+                int end=straighten ? chain[k-1] : tip;
+                Pose.locate(world[end],model.pivots[end],point);
                 double dx=x-point[0], dy=y-point[1], dz=z-point[2];
-                if (dx*dx+dy*dy+dz*dz <= eps*eps) return;
+                if (end==tip && dx*dx+dy*dy+dz*dz <= eps*eps) return;
                 int i=chain[k], parent=model.parents[i];
                 Pose.locate(world[i],model.pivots[i],pivot);
                 double ax=point[0]-pivot[0], ay=point[1]-pivot[1], az=point[2]-pivot[2];
@@ -39,7 +53,7 @@ final class Reach {
                     ax=point[0]; ay=point[1]; az=point[2];
                     bx=pivot[0]; by=pivot[1]; bz=pivot[2];
                 }
-                double la=Math.sqrt(ax*ax+ay*ay+az*az), lb=Math.sqrt(bx*bx+by*by+bz*bz);
+                double la=distance(ax,ay,az), lb=distance(bx,by,bz);
                 if (la < 1e-12 || lb < 1e-12) continue;
                 ax/=la; ay/=la; az/=la;
                 bx/=lb; by/=lb; bz/=lb;
@@ -55,6 +69,8 @@ final class Reach {
             }
         }
     }
+
+    private static double distance(double x, double y, double z) { return Math.sqrt(x*x+y*y+z*z); }
 
     private void calculate(double[][] values, int k) {
         int i=chain[k];

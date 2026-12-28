@@ -69,7 +69,11 @@ public final class Assets {
     private Reader open(String path) throws IOException {
         InputStream in = source.open(path);
         if (in == null) throw new FileNotFoundException(path);
-        return new InputStreamReader(in, StandardCharsets.UTF_8.newDecoder());
+        // Some older exporters use the local code page in OBJ comments. Mesh
+        // strips comments before rejecting replacement characters in records.
+        java.nio.charset.CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder();
+        if (path.endsWith(".obj")) decoder.onMalformedInput(java.nio.charset.CodingErrorAction.REPLACE);
+        return new InputStreamReader(in,decoder);
     }
 
     private String json(String path) throws IOException {

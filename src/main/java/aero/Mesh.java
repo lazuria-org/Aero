@@ -33,6 +33,7 @@ public final class Mesh {
                 throw new IllegalArgumentException("oversize OBJ");
             int comment = row.indexOf('#');
             row = (comment < 0 ? row : row.substring(0, comment)).trim();
+            if (row.indexOf('\ufffd') >= 0) throw new IllegalArgumentException("invalid UTF-8 at OBJ line " + line);
             if (row.isEmpty()) continue;
             String[] v = row.split("\\s+");
             try {
