@@ -24,6 +24,12 @@ public final class AuthoringTest {
 
     public static void main(String[] args) throws Exception {
         Model model = load(BB);
+        byte[] oldNote=("#\u0097\n"+TRI).getBytes(StandardCharsets.ISO_8859_1);
+        Assets archive=new Assets(path -> new ByteArrayInputStream(oldNote));
+        check(archive.load("/old.obj").vertices()==3);
+        oldNote[0]='o';
+        try { archive.load("/broken.obj"); throw new AssertionError(); }
+        catch (IllegalArgumentException expected) { check(expected.getMessage().contains("UTF-8")); }
         model.pose().sample("turn",.5).draw((part,v,x,y,z) -> {
             check(part.equals("box") && Math.abs(v[0])<.00001 && v[1]==1);
         },0,0,0);
@@ -40,6 +46,8 @@ public final class AuthoringTest {
         Animator clock=m.pose().animator().play("left",0);
         for (int i=0;i<400;i++) clock.tick((time,kind,name,bone) -> log.add(name));
         check(clock.time()==20 && log.size()==41 && log.get(39).equals("end") && log.get(40).equals("start"));
+        clock.restart().tick((t,k,n,l) -> log.add(n));
+        check(clock.time()==.05 && log.size()==42 && log.get(41).equals("start"));
         clock.partial(.5f).apply().draw((part,v,x,y,z) -> check(v[0]==2),0,0,0);
         m.pose().mix().between("left","right",0,.25).apply().draw((part,v,x,y,z) ->
             check(v[0]==1.75 && v[1]==.25),0,0,0);
