@@ -9,7 +9,8 @@ public final class Experiment implements Batch.Target {
     private static final String CLIP = "{\"animations\":{\"lift\":{\"length\":8,\"loop\":\"loop\"," +
             "\"bones\":{\"piston\":{\"position\":{\"0\":[0,0,0],\"4\":[0,16,0],\"8\":[0,0,0]}}}}}}";
     private final int[] offsets = new int[576];
-    private final Pose[] shared = new Pose[8], separate = new Pose[576];
+    private final Pose[] separate = new Pose[576];
+    private final Instances instances;
     private final boolean sparse;
     private final Batch batch;
     private long hash;
@@ -23,7 +24,7 @@ public final class Experiment implements Batch.Target {
             separate[i] = machine.pose();
             offsets[i] = source.nextInt(8);
         }
-        for (int i=0; i<shared.length; i++) shared[i] = machine.pose();
+        instances = new Instances(machine,8);
         batch = new Batch(71,this);
     }
 
@@ -51,13 +52,12 @@ public final class Experiment implements Batch.Target {
         return !sparse || (machine+frame)%11 == 0;
     }
 
-    private long answer(int frame, boolean broken) {
+    private long answer(int frame) {
         hash = 1;
         for (int i=0; i<576; i++) if (shown(i,frame)) {
             int phase = (frame + offsets[i]) & 7;
             float lift = (phase <= 4 ? phase : 8-phase)*0.25f;
             float x = (i%6)-18, y = i/36+lift, z = (i/6)%6;
-            if (broken && i < 36) y += 1;
             add(x,y,z,0,0,0,0,1);
             add(x+1,y,z,1,0,0,0,1);
             add(x,y+1,z,0,1,0,0,1);
@@ -65,13 +65,15 @@ public final class Experiment implements Batch.Target {
         return hash;
     }
 
-    private long draw(int frame, boolean fast) {
+    private long draw(int frame, boolean fast, boolean broken) {
         hash = 1;
+        instances.begin();
         batch.begin();
         for (int i=0; i<576; i++) if (shown(i,frame)) {
             int offset = offsets[i];
-            Pose pose = fast ? shared[offset] : separate[i];
-            pose.sample("lift",frame + offset).draw(batch,(i%6)-18,i/36,(i/6)%6);
+            int floor = i/36 + (broken && i<36 ? 1 : 0);
+            if (fast) instances.draw(batch,"lift",frame+offset,(i%6)-18,floor,(i/6)%6);
+            else separate[i].sample("lift",frame+offset).draw(batch,(i%6)-18,floor,(i/6)%6);
         }
         batch.end();
         return hash;
@@ -87,9 +89,9 @@ public final class Experiment implements Batch.Target {
                 long misses = 0, caught = 0;
                 for (int j=0; j<16; j++) {
                     int frame = rng.nextInt(2000000) - 1000000;
-                    long expected = scene.answer(frame,false);
-                    if (expected != scene.draw(frame,true)) misses++;
-                    if (expected != scene.answer(frame,true)) caught++;
+                    long expected = scene.answer(frame);
+                    if (expected != scene.draw(frame,true,false)) misses++;
+                    if (expected != scene.draw(frame,true,true)) caught++;
                 }
                 System.out.println(i + "\t0\t" + misses + "\t" + caught);
             }
@@ -97,7 +99,7 @@ public final class Experiment implements Batch.Target {
             boolean fast = args[0].equals("candidate");
             for (int frame = -1500; frame < 101; frame++) {
                 long start = System.nanoTime();
-                long checksum = scene.draw(frame,fast);
+                long checksum = scene.draw(frame,fast,false);
                 long elapsed = System.nanoTime() - start;
                 escape = checksum;
                 if (frame >= 0) System.out.println(frame + "\t" + elapsed + "\t" + Long.toUnsignedString(checksum));

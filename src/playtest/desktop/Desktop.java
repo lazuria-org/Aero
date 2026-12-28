@@ -42,6 +42,9 @@ final class Desktop {
             "-Dmodels="+input("AERO_MODELS"),"-Dframes="+Integer.getInteger("frames",240),
             "-Ddirect="+Boolean.getBoolean("direct")));
         Path core=driver.resolve("aero.jar"), gl=driver.resolve("aero-lwjgl.jar");
+        for (Path artifact : List.of(core,gl))
+            if (Files.mismatch(artifact,Path.of("build").resolve(artifact.getFileName()))!=-1)
+                throw new IOException("Driver and current build differ for "+artifact);
         if (boron) {
             Path file=input("BORON_DIST").resolve(station ? "boron-stationapi.jar" :
                     lazuria ? "boron-lazuria.jar" : "boron-classic.jar");

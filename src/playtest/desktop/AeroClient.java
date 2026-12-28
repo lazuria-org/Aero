@@ -93,28 +93,31 @@ public final class AeroClient extends Minecraft {
             renderer.begin(skin);
             try {
                 glPushMatrix();
-                glTranslated(x,y,z);
-                glRotated(22,0,1,0);
-                if (icon) renderer.icon(model.pose());
-                else {
-                    boolean tower=count>1;
-                    double scale = tower ? .075 : .65;
-                    glScaled(scale,scale,scale);
-                    machines.begin();
-                    for (int i=0; i<count; i++) {
-                        double t=(((i*5+frame)&7)/8.0+(frame%13)/256.0)*cycle;
-                        machines.draw(stream ? reference : renderer,"working",t,
-                            tower ? (i%6-3)*3.2 : -1.5, tower ? (i/36-8)*4.2 : -2,
-                            tower ? (i/6%6-3)*3.2 : -1.5);
-                    }
-                    check(machines.drawn()==count,"submission count");
-                    check(machines.sampled()<=Math.min(8,count),"phase count");
-                    if (!stream) check(renderer.draws()==count && renderer.uploads()<=8,"resident poses");
-                    uploads=renderer.uploads();
-                }
-                glPopMatrix();
+                try {
+                    glTranslated(x,y,z);
+                    glRotated(22,0,1,0);
+                    if (icon) renderer.icon(model.pose());
+                    else drawMachines();
+                } finally { glPopMatrix(); }
             } finally { renderer.end(); }
             elapsed+=System.nanoTime()-start;
+        }
+
+        private void drawMachines() {
+            boolean tower=count>1;
+            double scale = tower ? .075 : .65;
+            glScaled(scale,scale,scale);
+            machines.begin();
+            for (int i=0; i<count; i++) {
+                double t=(((i*5+frame)&7)/8.0+(frame%13)/256.0)*cycle;
+                machines.draw(stream ? reference : renderer,"working",t,
+                    tower ? (i%6-3)*3.2 : -1.5, tower ? (i/36-8)*4.2 : -2,
+                    tower ? (i/6%6-3)*3.2 : -1.5);
+            }
+            check(machines.drawn()==count,"submission count");
+            check(machines.sampled()<=Math.min(8,count),"phase count");
+            if (!stream) check(renderer.draws()==count && renderer.uploads()<=8,"resident poses");
+            uploads=renderer.uploads();
         }
     }
 
