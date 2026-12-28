@@ -23,6 +23,7 @@ public final class Model {
     }
 
     Model(Mesh mesh, Map<String,Object> input, Map<String,Mesh> targets) {
+        fields(input,"format_version","pivots","childMap","animations","morph_targets");
         Object version = input.getOrDefault("format_version","1.0");
         if (!"1.0".equals(version) && !"1.1".equals(version))
             throw new IllegalArgumentException("animation version " + version);

@@ -30,6 +30,7 @@ final class Track {
             times[i] = entry.getKey();
             Object item = entry.getValue();
             Map<String,Object> fields = item instanceof Map ? object(item) : Collections.emptyMap();
+            Json.fields(fields,"value","interp");
             keys[i] = vector(fields.getOrDefault("value", item), 3);
             if (rotation) Rotation.from(orientations[i], keys[i], 0);
             curves[i] = text(fields.getOrDefault("interp","linear"));

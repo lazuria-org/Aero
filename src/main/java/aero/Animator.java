@@ -10,6 +10,8 @@ public final class Animator {
     private String name;
     private double time, duration;
     private boolean pending;
+    private long ticks;
+    private double origin;
 
     Animator(Pose pose) { this.pose = pose; }
 
@@ -28,7 +30,8 @@ public final class Animator {
             for (int i=0; i<v.length; i++) System.arraycopy(v[i],0,source[i],0,15);
         }
         duration = fade;
-        time = 0;
+        origin = time = 0;
+        ticks = 0;
         name = animation;
         clip = next;
         pending = true;
@@ -40,7 +43,8 @@ public final class Animator {
         check(seconds);
         clip = pose.model.clip(animation);
         name = animation;
-        time = seconds;
+        origin = time = seconds;
+        ticks = 0;
         duration = 0;
         pending = false;
         return this;
@@ -48,15 +52,33 @@ public final class Animator {
 
     public Animator advance(double seconds, Clip.Listener listener) {
         check(seconds);
-        check(time+seconds);
+        advanceTo(time+seconds,listener);
+        origin = time;
+        ticks = 0;
+        return this;
+    }
+
+    /** Exact 20 Hz tick count without accumulating binary 0.05 increments. */
+    public Animator tick(Clip.Listener listener) {
+        advanceTo(origin+(ticks+1)/20.0,listener);
+        ticks++;
+        return this;
+    }
+
+    public Mixer partial(float fraction) {
+        if (!(fraction>=0 && fraction<=1)) throw new IllegalArgumentException("partial tick");
+        return frame(fraction/20.0);
+    }
+
+    private void advanceTo(double end, Clip.Listener listener) {
+        check(end);
         if (clip == null) throw new IllegalStateException("choose an animation first");
         if (listener != null) {
             if (pending) clip.start(listener);
-            clip.events(time,time+seconds,listener);
+            clip.events(time,end,listener);
         }
         pending = false;
-        time += seconds;
-        return this;
+        time = end;
     }
 
     public Mixer frame(double ahead) {

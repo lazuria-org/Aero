@@ -12,10 +12,12 @@ public final class Clip {
         final double at;
         final String kind, name, locator;
         Event(double at, String kind, Map<String,Object> map) {
+            fields(map,"name","locator");
             this.at = at;
             this.kind = kind;
             this.name = text(map.get("name"));
             this.locator = text(map.getOrDefault("locator",""));
+            if (kind.isEmpty() || name.isEmpty()) throw new IllegalArgumentException("empty event");
         }
     }
 
@@ -28,6 +30,7 @@ public final class Clip {
     private final double length;
 
     Clip(Map<String,Object> def, Map<String,Integer> names) {
+        fields(def,"length","loop","bones","keyframes");
         length = number(def.get("length"));
         if (length <= 0) throw new IllegalArgumentException("positive clip length required");
         Object repeat = def.getOrDefault("loop",false);
@@ -51,7 +54,10 @@ public final class Clip {
             object(timeline).forEach((key,value) -> {
                 double at = Double.parseDouble(key);
                 if (!(at >= 0 && at <= length)) throw new IllegalArgumentException("event time " + at);
-                list.add(new Event(at,kind,object(value)));
+                Event event = new Event(at,kind,object(value));
+                if (!event.locator.isEmpty() && !names.containsKey(event.locator))
+                    throw new IllegalArgumentException("unknown locator " + event.locator);
+                list.add(event);
             }));
         list.sort(Comparator.comparingDouble(e -> e.at));
         events = list.toArray(new Event[0]);
@@ -83,7 +89,7 @@ public final class Clip {
             throw new IllegalArgumentException("split the event interval");
         for (long k = (long)start; k <= (long)stop; k++) {
             for (Event e : events) {
-                double time = k * length + e.at;
+                double time = e.at == length ? (k+1)*length : k*length + e.at;
                 if (time > after && time <= through) listener.emit(time,e.kind,e.name,e.locator);
             }
         }

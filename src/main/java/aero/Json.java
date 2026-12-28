@@ -32,6 +32,12 @@ final class Json {
         return parent.containsKey(key) ? object(parent.get(key)) : Collections.emptyMap();
     }
 
+    static void fields(Map<String,Object> map, String... allowed) {
+        List<String> keys = Arrays.asList(allowed);
+        for (String key : map.keySet()) if (!keys.contains(key))
+            throw new IllegalArgumentException("unknown animation field " + key);
+    }
+
     static List<?> list(Object value) {
         if (!(value instanceof List)) throw new IllegalArgumentException("expected array");
         return (List<?>)value;

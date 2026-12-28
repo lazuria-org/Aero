@@ -9,6 +9,7 @@ public final class Mixer {
     private final double[] sample = new double[15], a = new double[4], b = new double[4];
     private final boolean[] selected;
     private Reach solver;
+    private double[][] first;
 
     Mixer(Pose pose) {
         this.pose = pose;
@@ -51,6 +52,21 @@ public final class Mixer {
 
     public Mixer add(String name, double seconds, double weight, String root) {
         return blend(name,seconds,weight,true,model.index(root));
+    }
+
+    /** Set the base to a blend of two complete poses, filling missing channels with rest values. */
+    public Mixer between(String low, String high, double seconds, double weight) {
+        if (!(weight >= 0 && weight <= 1)) throw new IllegalArgumentException("blend weight");
+        Clip left = model.clip(low), right = model.clip(high);
+        if (weight < 1) base(left,left.local(seconds));
+        if (weight == 0) return this;
+        if (weight < 1) {
+            if (first == null) first = new double[values.length][15];
+            for (int i=0;i<values.length;i++) System.arraycopy(values[i],0,first[i],0,15);
+        }
+        base(right,right.local(seconds));
+        if (weight < 1) fade(first,1-weight);
+        return this;
     }
 
     private Mixer blend(String name, double seconds, double weight, boolean add, int root) {

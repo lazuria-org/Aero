@@ -35,6 +35,7 @@ public final class Assets {
         if (model == null) {
             Mesh base = mesh(path);
             Map<String,Object> data = animation == null ? Collections.emptyMap() : Json.read(json(animation));
+            if (animation != null && animation.endsWith(".bbmodel")) data = new Blockbench().bundle(data);
             Map<String,Mesh> targets = new HashMap<>();
             for (Map.Entry<String,Object> e : Json.section(data,"morph_targets").entrySet())
                 targets.put(e.getKey(),mesh(Json.text(e.getValue())));
