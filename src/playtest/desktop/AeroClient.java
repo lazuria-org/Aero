@@ -303,6 +303,9 @@ public final class AeroClient extends Minecraft {
             long setup=System.nanoTime();
             Machines m=new Machines(machine,texture.id());
             System.out.println("SETUP_NS "+(System.nanoTime()-setup));
+            long second=System.nanoTime();
+            new Renderer(1).close();
+            System.out.println("SECOND_NS "+(System.nanoTime()-second));
             try {
                 register(m);
                 state(m);
