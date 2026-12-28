@@ -6,7 +6,7 @@ import java.nio.*;
  * Single-texture fixed-function triangle batch, in submission order.
  * Direct native storage is allocated once. The consumer draws synchronously.
  */
-public final class Batch implements Pose.Sink {
+public final class Batch implements Pose.Sink, Instances.Target {
     public interface Target {
         /** GL_T2F_N3F_V3F, triangle list. Do not retain the borrowed buffer. */
         void triangles(FloatBuffer data, int vertices);
@@ -34,6 +34,10 @@ public final class Batch implements Pose.Sink {
 
     public int vertices() { return submitted; }
     public int draws() { return calls; }
+
+    @Override public void draw(Pose pose, double x, double y, double z) {
+        pose.draw(this,x,y,z);
+    }
 
     @Override public void draw(String part, float[] data, double x, double y, double z) {
         if (!active) throw new IllegalStateException("call begin");

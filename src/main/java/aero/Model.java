@@ -14,6 +14,7 @@ public final class Model {
     private final Map<String,Integer> indices;
     private final Map<String,Mesh> targets;
     private final int count;
+    private final Bounds bounds;
 
     public Model(Mesh mesh) { this(mesh, "{}"); }
 
@@ -27,6 +28,7 @@ public final class Model {
             throw new IllegalArgumentException("animation version " + version);
         this.targets = new HashMap<>(targets);
         count = mesh.vertices();
+        bounds = new Bounds(mesh);
         Map<String,Object> piv = section(input,"pivots"), tree = section(input,"childMap");
         Map<String,Object> animations = section(input,"animations");
         Set<String> all = new LinkedHashSet<>(mesh.names());
@@ -84,6 +86,7 @@ public final class Model {
     public Pose pose() { return new Pose(this, null); }
     public Set<String> bones() { return indices.keySet(); }
     public int vertices() { return count; }
+    public Bounds bounds() { return bounds; }
 
     int index(String bone) {
         Integer i = indices.get(bone);
