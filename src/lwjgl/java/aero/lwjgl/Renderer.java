@@ -11,6 +11,8 @@ import static org.lwjgl.opengl.GL15.*;
  * Close before destroying the context. Use a try/finally pair around each pass.
  */
 public final class Renderer implements Instances.Target, AutoCloseable {
+    private static boolean prepared;
+    private static final int WARM_DRAWS = 1024;
     private static final class Page {
         int id;
         Pose pose;
@@ -29,6 +31,42 @@ public final class Renderer implements Instances.Target, AutoCloseable {
         if (capacity<1 || capacity>4096) throw new IllegalArgumentException("resident poses");
         pages = new Page[capacity];
         for (int i=0; i<capacity; i++) pages[i] = new Page();
+        if ("1.8".equals(System.getProperty("java.specification.version"))) {
+            synchronized (Renderer.class) {
+                if (!prepared) {
+                    prepare();
+                    prepared = true;
+                }
+            }
+        }
+    }
+
+    // HotSpot 8 may install several LWJGL native wrappers synchronously on the
+    // drawing thread. Exercise the same state changes during resource loading.
+    // A zero vertex draw leaves both color and depth untouched.
+    private void prepare() {
+        Material plain = new Material(0);
+        FloatBuffer data = org.lwjgl.BufferUtils.createFloatBuffer(8);
+        int buffer = glGenBuffers();
+        if (buffer == 0) throw new IllegalStateException("buffer creation failed");
+        try {
+            for (int i=0; i<WARM_DRAWS; i++) {
+                begin(plain);
+                try {
+                    glBindBuffer(GL_ARRAY_BUFFER,buffer);
+                    glBufferData(GL_ARRAY_BUFFER,32L,GL_STREAM_DRAW);
+                    glBufferSubData(GL_ARRAY_BUFFER,0L,data);
+                    glInterleavedArrays(GL_T2F_N3F_V3F,0,0L);
+                    glPushMatrix();
+                    try {
+                        glTranslated(0,0,0);
+                        glRotated(0,0,1,0);
+                        glScaled(1,1,1);
+                        glDrawArrays(GL_TRIANGLES,0,0);
+                    } finally { glPopMatrix(); }
+                } finally { end(); }
+            }
+        } finally { glDeleteBuffers(buffer); }
     }
 
     public int uploads() { return uploads; }
