@@ -3,8 +3,8 @@
 set -euo pipefail
 trap 'exit 2' ERR
 cd "$(dirname "$0")"
-if [[ ! ${1:-} =~ ^(build|test|playtest|check|consumer|pixels|lab|chamber|profile)$ || ( $1 =~ ^(build|test|check)$ && $# != 1 ) ]]; then
-  echo 'usage: ./aero build|test|playtest [OPTIONS]|check|consumer DIR|pixels|lab|chamber|profile' >&2
+if [[ ! ${1:-} =~ ^(build|test|playtest|check|consumer|pixels|lab|chamber|profile|lwjgl)$ || ( $1 =~ ^(build|test|check|lwjgl)$ && $# != 1 ) ]]; then
+  echo 'usage: ./aero build|test|playtest [OPTIONS]|check|consumer DIR|pixels|lab|chamber|profile|lwjgl' >&2
   exit 2
 fi
 export JAVA_HOME=${JAVA_HOME:-$HOME/.local/share/jdk/21}
@@ -34,6 +34,12 @@ if [[ $1 != test ]]; then
   cp "$work/aero.jar" build/aero.jar
 fi
 case $1 in
+  lwjgl)
+    compile -cp "$work/aero.jar:${LWJGL:?set LWJGL to lwjgl 2.9.3 jar}" -d "$work/lwjgl" src/lwjgl/java/**/*.java
+    package lwjgl
+    cp "$work/lwjgl.jar" build/aero-lwjgl.jar
+    echo build/aero.jar build/aero-lwjgl.jar
+    exit 0 ;;
   lab|chamber|profile)
     "$sdk/experiment.sh" "$work/aero.jar" src/playtest/lab "$1" "${2:-tower}" "${3:-768}"
     exit 0 ;;
