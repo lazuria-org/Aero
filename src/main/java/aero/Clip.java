@@ -24,6 +24,7 @@ public final class Clip {
     final Track[][] tracks;
     private final Event[] events;
     private final boolean loop;
+    final boolean once;
     private final double length;
 
     Clip(Map<String,Object> def, Map<String,Integer> names) {
@@ -31,7 +32,9 @@ public final class Clip {
         if (length <= 0) throw new IllegalArgumentException("positive clip length required");
         Object repeat = def.getOrDefault("loop",false);
         loop = "loop".equals(repeat) || Boolean.TRUE.equals(repeat);
-        if (!loop && !Boolean.FALSE.equals(repeat) && !"once".equals(repeat) && !"hold".equals(repeat))
+        once = "play_once".equals(repeat) || "once".equals(repeat);
+        if (!loop && !once && !Boolean.FALSE.equals(repeat) && !"hold".equals(repeat)
+                && !"hold_on_last_frame".equals(repeat))
             throw new IllegalArgumentException("loop mode " + repeat);
         tracks = new Track[names.size()][];
         section(def,"bones").forEach((bone,channels) -> {
@@ -39,7 +42,7 @@ public final class Clip {
             object(channels).forEach((key, value) -> {
                 int channel = CHANNELS.indexOf(key);
                 if (channel < 0) throw new IllegalArgumentException("channel " + key);
-                row[channel] = new Track(value,length);
+                row[channel] = new Track(value,length,channel == 1);
             });
             tracks[names.get(bone)] = row;
         });
@@ -56,6 +59,10 @@ public final class Clip {
 
     public double length() { return length; }
     public boolean looping() { return loop; }
+
+    void start(Listener listener) {
+        for (Event e : events) if (e.at == 0) listener.emit(0,e.kind,e.name,e.locator);
+    }
 
     double local(double time) {
         if (!Double.isFinite(time)) throw new IllegalArgumentException("invalid clock");

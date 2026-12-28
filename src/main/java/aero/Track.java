@@ -9,7 +9,9 @@ final class Track {
     private final double[][] keys;
     private final String[] curves;
 
-    Track(Object channel, double length) {
+    private final double[][] orientations;
+
+    Track(Object channel, double length, boolean rotation) {
         Map<String,Object> input = object(channel);
         if (input.isEmpty()) throw new IllegalArgumentException("empty track");
         TreeMap<Double,Object> sorted = new TreeMap<>();
@@ -23,11 +25,13 @@ final class Track {
         times = new double[n];
         keys = new double[n][];
         curves = new String[n];
+        orientations = rotation ? new double[n][4] : null;
         for (Map.Entry<Double,Object> entry : sorted.entrySet()) {
             times[i] = entry.getKey();
             Object item = entry.getValue();
             Map<String,Object> fields = item instanceof Map ? object(item) : Collections.emptyMap();
             keys[i] = vector(fields.getOrDefault("value", item), 3);
+            if (rotation) Rotation.from(orientations[i], keys[i], 0);
             curves[i] = text(fields.getOrDefault("interp","linear"));
             if (!curves[i].matches("step|linear|catmullrom|ease(In|Out|InOut)(Sine|Quad|Cubic|Quart|Quint|Circ|Expo|Back|Elastic|Bounce)"))
                 throw new IllegalArgumentException("unknown interpolation " + curves[i]);
@@ -51,9 +55,18 @@ final class Track {
             }
         } else {
             double weight = ease(curves[i], t);
+            // Preserve authored full turns and the direction of exact half turns.
+            if (orientations != null && weight != 0 && shortArc(keys[i],keys[i+1])) {
+                Rotation.blend(orientations[i],orientations[i+1],weight,pose,offset);
+                return;
+            }
             for (int k = 0; k < 3; k++)
                 pose[offset+k] = keys[i][k] * (1-weight) + keys[i+1][k] * weight;
         }
+    }
+
+    private static boolean shortArc(double[] a, double[] b) {
+        return Math.abs(a[0]-b[0]) < 180 && Math.abs(a[1]-b[1]) < 180 && Math.abs(a[2]-b[2]) < 180;
     }
 
     private static double ease(String kind, double t) {

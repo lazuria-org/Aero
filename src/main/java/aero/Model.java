@@ -11,11 +11,22 @@ public final class Model {
     final double[][] pivots;
     private final Map<String,Clip> clips = new LinkedHashMap<>();
     private final Map<String,String> morphs = new LinkedHashMap<>();
+    private final Map<String,Integer> indices;
+    private final Map<String,Mesh> targets;
+    private final int count;
 
     public Model(Mesh mesh) { this(mesh, "{}"); }
 
     public Model(Mesh mesh, String animationJson) {
-        Map<String,Object> input = read(animationJson);
+        this(mesh,read(animationJson),Collections.emptyMap());
+    }
+
+    Model(Mesh mesh, Map<String,Object> input, Map<String,Mesh> targets) {
+        Object version = input.getOrDefault("format_version","1.0");
+        if (!"1.0".equals(version) && !"1.1".equals(version))
+            throw new IllegalArgumentException("animation version " + version);
+        this.targets = new HashMap<>(targets);
+        count = mesh.vertices();
         Map<String,Object> piv = section(input,"pivots"), tree = section(input,"childMap");
         Map<String,Object> animations = section(input,"animations");
         Set<String> all = new LinkedHashSet<>(mesh.names());
@@ -24,6 +35,7 @@ public final class Model {
         for (Object animation : animations.values()) all.addAll(section(object(animation),"bones").keySet());
         Map<String,Integer> order = new LinkedHashMap<>();
         for (String name : all) visit(name,tree,order,new HashSet<>());
+        indices = Collections.unmodifiableMap(order);
         names = order.keySet().toArray(new String[0]);
         parents = new int[names.length];
         // Compute parent matrices first, but keep the asset's submission order.
@@ -41,8 +53,14 @@ public final class Model {
             }
             vertices[i] = mesh.parts.get(name);
         }
-        animations.forEach((name,def) -> clips.put(name,new Clip(object(def),order)));
+        if ((long)animations.size()*names.length > 4000000L)
+            throw new IllegalArgumentException("too many animation channels");
+        animations.forEach((name,def) -> {
+            if (name.isEmpty()) throw new IllegalArgumentException("empty clip name");
+            clips.put(name,new Clip(object(def),order));
+        });
         section(input,"morph_targets").forEach((key,value) -> morphs.put(key,text(value)));
+        for (Mesh to : targets.values()) checkTarget(to);
     }
 
     private static void visit(String name, Map<String,Object> parents, Map<String,Integer> out,
@@ -64,6 +82,30 @@ public final class Model {
     }
 
     public Pose pose() { return new Pose(this, null); }
+    public Set<String> bones() { return indices.keySet(); }
+    public int vertices() { return count; }
+
+    int index(String bone) {
+        Integer i = indices.get(bone);
+        if (i == null) throw new IllegalArgumentException("unknown bone " + bone);
+        return i;
+    }
+
+    void checkTarget(Mesh target) {
+        if (target.names().size() != drawOrder.length) throw new IllegalArgumentException("morph parts");
+        for (int i : drawOrder) {
+            float[] to = target.parts.get(names[i]);
+            if (to == null || to.length != vertices[i].length)
+                throw new IllegalArgumentException("incompatible morph " + names[i]);
+        }
+    }
+
+    /** Resolve an authored target loaded by Assets. */
+    public Pose morph(String name) {
+        Mesh target = targets.get(name);
+        if (target == null) throw new IllegalArgumentException("unbound morph " + name);
+        return pose(target);
+    }
     /** The caller resolves a target from its own resource pack. Vertex order must match. */
     public Pose pose(Mesh target) { return new Pose(this, Objects.requireNonNull(target)); }
 }

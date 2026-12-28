@@ -65,6 +65,7 @@ if [[ $1 != playtest ]]; then
   fi
   "$jdk/java" -cp "$tests:$work/aero.jar" CurveTest || exit 1
   "$jdk/java" -cp "$tests:$work/aero.jar" ModelTest || exit 1
+  "$jdk/java" -cp "$tests:$work/aero.jar" PlaybackTest || exit 1
 fi
 if [[ $1 == test ]]; then exit 0; fi
 mode=$1
