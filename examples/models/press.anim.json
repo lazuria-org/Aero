@@ -1,0 +1,30 @@
+{
+  "format_version": "1.1",
+  "pivots": {"head":[9,8,8], "shaft":[9,14,8]},
+  "animations": {
+    "idle": {"length":1, "loop":true},
+    "work": {
+      "loop":"loop",
+      "length":1,
+      "bones": {
+        "shaft": {
+          "scale": {
+            "0":{"value":[1,1,1],"interp":"easeInCubic"},
+            "0.4":{"value":[1,2.5,1],"interp":"step"},
+            "0.6":{"value":[1,2.5,1],"interp":"easeInOutSine"},
+            "1":[1,1,1]
+          }
+        },
+        "head": {
+          "position": {
+            "0":{"value":[0,0,0],"interp":"easeInCubic"},
+            "0.4":{"value":[0,-6,0],"interp":"step"},
+            "0.6":{"value":[0,-6,0],"interp":"easeInOutSine"},
+            "1":[0,0,0]
+          }
+        }
+      },
+      "keyframes": {"custom":{"0.4":{"name":"impact","locator":"head"}}}
+    }
+  }
+}

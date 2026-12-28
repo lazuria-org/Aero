@@ -3,8 +3,8 @@
 set -euo pipefail
 trap 'exit 2' ERR
 cd "$(dirname "$0")"
-if [[ ! ${1:-} =~ ^(build|test|playtest|check|consumer|pixels|lab|chamber|profile|lwjgl)$ || ( $1 =~ ^(build|test|check|lwjgl)$ && $# != 1 ) ]]; then
-  echo 'usage: ./aero build|test|playtest [OPTIONS]|check|consumer DIR|pixels|lab|chamber|profile|lwjgl' >&2
+if [[ ! ${1:-} =~ ^(build|test|playtest|check|consumer|pixels|lab|chamber|profile|lwjgl|dist)$ || ( $1 =~ ^(build|test|check|lwjgl|dist)$ && $# != 1 ) ]]; then
+  echo 'usage: ./aero build|test|playtest [OPTIONS]|check|consumer DIR|pixels|lab|chamber|profile|lwjgl|dist' >&2
   exit 2
 fi
 export JAVA_HOME=${JAVA_HOME:-$HOME/.local/share/jdk/21}
@@ -34,11 +34,20 @@ if [[ $1 != test ]]; then
   cp "$work/aero.jar" build/aero.jar
 fi
 case $1 in
-  lwjgl)
+  lwjgl|dist)
     compile -cp "$work/aero.jar:${LWJGL:?set LWJGL to lwjgl 2.9.3 jar}" -d "$work/lwjgl" src/lwjgl/java/**/*.java
     package lwjgl
     cp "$work/lwjgl.jar" build/aero-lwjgl.jar
     echo build/aero.jar build/aero-lwjgl.jar
+    if [[ $1 == dist ]]; then
+      compile -cp "$work/aero.jar:$work/lwjgl.jar:$LWJGL" -d "$work/example" examples/Press.java
+      mkdir -p build/dist
+      "$jdk/jar" --create --no-manifest --date=2020-01-01T00:00:00Z --file "$work/aero-b1.7.3.zip" \
+        -C build aero.jar -C build aero-lwjgl.jar README.md examples
+      cp "$work/aero-b1.7.3.zip" build/dist/
+      (cd build/dist && sha256sum aero-b1.7.3.zip > SHA256SUMS)
+      echo build/dist/aero-b1.7.3.zip
+    fi
     exit 0 ;;
   lab|chamber|profile)
     "$sdk/experiment.sh" "$work/aero.jar" src/playtest/lab "$1" "${2:-tower}" "${3:-768}"
@@ -74,6 +83,7 @@ if [[ $1 != playtest ]]; then
   "$jdk/java" -cp "$tests:$work/aero.jar" PlaybackTest || exit 1
   "$jdk/java" -cp "$tests:$work/aero.jar" InstancesTest || exit 1
   "$jdk/java" -cp "$tests:$work/aero.jar" AuthoringTest || exit 1
+  "$jdk/java" -cp "$tests:$work/aero.jar:examples" ExampleTest || exit 1
 fi
 if [[ $1 == test ]]; then exit 0; fi
 mode=$1

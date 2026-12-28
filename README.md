@@ -1,160 +1,189 @@
 # Aero
 
-Aero is a Java 8 model and animation library for Beta 1.7.3 mods. It has no
-runtime dependency on Boron, a particular loader or a verification framework.
-Use it from a mod's render callback. The caller owns the texture, world,
-camera, clocks and OpenGL state. The JAR is a library and does not install a
-mod or replace the game renderer.
+A model and animation library for Minecraft Beta 1.7.3 mods. The same Java 8
+core handles local assets, clocks and poses on every loader. The LWJGL 2
+adapter draws in the current game context. No game classes, agents, network
+access, loader hooks, native binaries or verification tools ship with Aero.
 
-## Build
+## Use it in a mod
 
-Use Linux or WSL with JDK 21. Set JAVA_HOME if the JDK lives outside
-`~/.local/share/jdk/21`. The production JAR targets Java 8.
+Add `aero.jar` to your compile and runtime classpaths. For OpenGL add
+`aero-lwjgl.jar` and use the LWJGL already provided by the client. Keep
+the adapter out of dedicated server code. Put the contents of
+`examples/models` under `/models` in your mod. Compile [Press.java](examples/Press.java)
+in your client module. Supply these libraries with your mod or through its
+library dependencies. Dropping the two library JARs alone into a mods folder
+does not install a mod.
+
+```java
+// Once while loading client assets with the GL context current
+Assets assets = Assets.of(Press.class);
+Press press = new Press(assets);
+
+// Once per placed machine
+Animator machine = press.createMachine();
+
+// Once per client tick. Replace the listener with your sound or effect hook.
+press.tick(machine, powered, (time, kind, name, locator) -> {});
+
+// Inside a render callback with a model-view matrix, in camera-relative blocks
+press.begin();
+try {
+    press.draw(machine, partialTick, brightness, x, y, z);
+} finally {
+    press.end();
+}
+```
+
+Keep the press across frames. Share a renderer across a pass. Each machine
+owns its own clock and pose. On resource reload or world teardown call
+`press.close()` on the render thread, clear the pack and replace the dependent
+machines. For a large mod own one Renderer per context and pass it to your
+model renderers. Bind cached material and texture handles instead of looking
+up resources per frame. The Java 8 adapter primes native calls during initial
+construction, once per loaded renderer class. Create it before gameplay.
+
+## From an asset to a pose
+
+```java
+Model model = assets.animated("/models/press.json");
+Pose pose = model.pose();
+pose.sample("work", seconds);
+double[] socket = new double[3];
+pose.locate("head", socket);
+```
+
+* `Assets.of` reads classpath resources. For packs supply an `Assets.Source`
+  returning a stream for an absolute path. Aero closes each stream. The cache
+  belongs to that pack. `load(path)` loads a static model. `animated(path)`
+  pairs a mesh with its matching `.anim.json`. `load(meshPath, animationPath)`
+  allows one mesh to serve several animations, including the numeric bone
+  tracks of a Blockbench `.bbmodel`. Export the mesh separately.
+* OBJ uses convex faces, named parts, UVs and relative indices. Blockbench
+  Java block JSON uses explicit face UVs on a 16-unit grid. Three.js
+  `.three.json` accepts triangle BufferGeometry and named static scene meshes
+  with affine matrices. Use a single texture per mesh. Author flat normals
+  through triangle winding. No material files or external resources are
+  fetched automatically.
+* The bundle accepts format 1.0 or 1.1, pivots, childMap, clips, morph targets
+  and named keyframe events. Mesh coordinates are blocks. Pivots and translations
+  use sixteenths of a block. Rotation uses degrees around X, Y and Z in that
+  order. Scale and UV channels use three-component keys. See
+  [the working bundle](examples/models/press.anim.json). Unsupported tracks,
+  expressions, ambiguous names and malformed keys fail at load.
+* Use `model.morph(name)` for a pack-bound target, or `model.pose(targetMesh)`
+  for a caller-resolved mesh. Keep part names and vertex order identical.
+  The loader checks parts and counts. The author owns vertex correspondence.
+  Pass a weight from zero to one to `sample(name, seconds, weight)` or
+  `Mixer.apply(weight)`.
+
+## Playback
+
+```java
+Animator player = model.pose().animator().play("idle", 0);
+player.play(powered ? "work" : "idle", .15).tick(listener);
+Pose visible = player.partial(partialTick).apply();
+```
+
+Clips use seconds. The clock advances at 20 ticks per second or by explicit
+deltas via `advance`. Play is idempotent. Use `restart()` to retrigger an action.
+An interrupted fade starts at the blended local values. A loop wraps, a
+play-once clip returns to rest and a hold keeps the last pose. Direct
+`Pose.sample` clamps both non-looping modes for inspection. Save animation()
+and time() in your own state. Restore with seek() to skip old events and
+discard the fade. The mod chooses which side advances a listener. Time-zero
+events fire on the first advance after play or restart. Later updates emit
+events in (previous, current]. Rendering can repeat without firing events.
+
+```java
+Pose moving = pose.mix().between("slow", "fast", seconds, speed)
+    .add("vibration", seconds, .25, "motor")
+    .turn("nozzle", 0, yaw, 0)
+    .reach("tip", "arm", x, y, z, 16, .001)
+    .apply();
+```
+
+This example assumes the named clips and bones exist on your model. Mix starts
+from rest. Between replaces the base. Layer blends authored channels and add
+applies deltas from rest, optionally under one bone. Turn and move apply local
+offsets. Reach uses bounded cyclic coordinate descent. The goal and tolerance
+are in model-space blocks. Inspect the resulting pivot with locate() for
+unreachable goals. A pose owns one reusable mixer. Apply before starting the
+next composition. Keep mutable playback and drawing state thread-confined.
+
+Interpolation includes step, linear, Catmull-Rom and 30 easing names. Short
+rotation segments interpolate orientations with quaternion slerp. Explicit
+half turns, long spins and authored Catmull-Rom curves keep their Euler path.
+For one scalar channel use `aero.animation.Curve` with integer ticks.
+
+## Rendering many machines
+
+```java
+Instances row = new Instances(model, 8).distance(32, 64, simplerMesh);
+Renderer renderer = new Renderer(9);
+Material material = new Material(textureId);
+
+// Each frame
+row.begin(visibility);
+renderer.begin(material);
+try {
+    for (Machine m : visibleMachines) {
+        renderer.brightness(m.light);
+        row.draw(renderer, "work", m.seconds, m.x, m.y, m.z);
+    }
+} finally {
+    renderer.end();
+}
+```
+
+The mod supplies camera-relative positions and a conservative visibility
+predicate. Call begin() without a predicate to skip frustum rejection.
+Distance bands are explicit. The authored rest model draws from 32 through
+64 blocks in this example. Without distance() all accepted instances animate.
+The fixed-size cache keys on clip and exact local phase. More phases lead to
+eviction and recomputation. No rounding, global queues or instance reordering
+are involved. Observe sampled(), drawn(), culled(), uploads() and draws().
+A resident upload serves many draws. Each visible instance still issues a
+draw call.
+
+The adapter targets compatibility OpenGL 1.5 or newer. Use clockwise assets
+with culling disabled, or author counterclockwise faces. Materials select
+opaque, cutout, translucent or additive blending, ARGB tint, culling and
+lighting. Submit transparent geometry in the desired order. Change
+material within a pass using renderer.material(). The adapter restores
+server, matrix and client array state at end(). Use icon() for a centered
+inventory model. Texture.load() accepts a stream and UV origin when the mod
+owns a standalone texture. Close it on the same thread as the renderer.
+The game owns any borrowed texture id.
+
+For a custom backend use Pose.draw or drawPart. Sink arrays contain XYZUV
+triangles. Batch accepts a number of triangles and a synchronous target,
+packing a read-only direct FloatBuffer in GL_T2F_N3F_V3F order. Begin and end
+one batch per texture and state, or cancel on a failed producer. Never retain
+borrowed arrays or buffers.
+
+## Build and verify
+
+Use Linux or WSL with JDK 21. Set JAVA_HOME if needed. The first two commands
+use only the JDK. LWJGL points to the private LWJGL 2.9.3 JAR.
 
     ./aero build
     ./aero test
+    ./aero lwjgl
+    ./aero dist
 
-The build writes `build/aero.jar`. The tests check timeline boundaries, large
-and negative ticks, invalid input, copied key data and 576 CPU samples across
-eight phases. The tests require only java.base in the product. Neither command
-requires a Worldline checkout, SDK, launcher or game.
+Dist creates `build/dist/aero-b1.7.3.zip` with both JARs, these instructions
+and the example. It compiles the example before packaging. The core targets
+Java 8 and depends only on java.base. The optional image reader in the LWJGL
+adapter uses the desktop JDK libraries.
 
-## Draw a model
+The repository contains the development fixtures. See
+`src/playtest/README.md` there for setup, private inputs and measured results.
+The native Worldline v1 kit and Playtest are development dependencies only.
 
-Import `aero.Mesh`, `aero.Model`, `aero.Pose` and `aero.Batch`.
-Load the mesh from a Reader and the animation text from the same pack.
-The caller closes the Reader. Retain the model, pose and batch across frames.
-
-    Model press = new Model(Mesh.obj(reader), animationJson);
-    Pose pressPose = press.pose();
-    Batch triangles = new Batch(4096, target);
-
-    pressPose.sample("working", seconds);
-    triangles.begin();
-    pressPose.draw(triangles, cameraX, cameraY, cameraZ);
-    triangles.end();
-
-Use camera-relative coordinates. A target receives an immediate, read-only
-direct FloatBuffer in GL_T2F_N3F_V3F order and a vertex count. One batch is one
-texture and render state. Flush it before changing that state. A failed
-producer may call cancel(). Do not retain the buffer or mutate a pose's
-borrowed arrays. Concurrent clocks require separate poses. Equal animation
-phase and morph weight can share a pose on the same render thread.
-
-- Mesh.obj reads convex OBJ faces with named groups, UVs and relative indices.
-  Materials remain the caller's responsibility. Normals are flat.
-- Geometry.block reads explicit faces and UVs from Blockbench's Java block
-  model export. Geometry.three reads triangle BufferGeometry and named static
-  scene meshes with local affine matrices. Both take JSON text.
-- The animation bundle supports pivots and childMap, length in seconds,
-  position in pixels, XYZ angles in degrees, scale, UV offsets, UV scale,
-  step, linear, Catmull-Rom and easing curves. The first and last keys hold
-  outside their range. Clips loop only when declared. Deliver events once per
-  update with clip.events(previous, now, listener). Reset the interval on seek.
-- Resolve a named morph target from model.morphTargets() inside the mod's
-  resource system. Bind a mesh with matching part names and vertex order to
-  model.pose(target) and sample with a weight from zero to one.
-
-This API is a fresh implementation. Existing Java callers must update
-imports and rendering hooks. No shader, file lookup, network access or
-global render queue is added by the library.
-
-## Sample an animation
-
-    Curve piston = new Curve(8, new int[] {0, 2, 5}, new float[] {0, 6, 6});
-    float height = piston.sample(1, 0.5f);
-
-The height is 4.5 model units. Import [aero.animation.Curve](src/main/java/aero/animation/Curve.java).
-The caller owns the clock. Different instances can share the same channel and
-render in any order. Fraction 1 reaches the next whole tick, including at the
-end of the loop.
-
-## Verify the public API
-
-Install the Playtest-enabled Worldline v1 development kit in WSL. Its default
-directory is `$HOME/.local/share/worldline/v1`. Override it with WORLDLINE_SDK.
-Set PLAYTEST_HOME to the reviewed 0.3.1 distribution or install its runner
-under `$HOME/.local/share/playtest/0.3.1`. Setup and examples are in
-`lazuria-docs/docs/playtest/getting-started.md`.
-
-    ./aero playtest
     ./aero playtest --name=phase
     ./aero check
-
-The [Playtest spec](src/playtest/java/aero/PistonSpec.java) consumes the built
-JAR. [playtest.toml](playtest.toml) disables the game runtime explicitly.
-Run `playtest test` directly after `./aero build` with the kit on PATH.
-Reports land in `build/playtest/` as HTML, JSON and JUnit XML.
-
-## Check repeated observations
-
-`./aero check` runs the JVM tests, Playtest and an independent native comparison.
-The [probe](src/playtest/probes/WorldlineProbe.java) reports the sampled height for each
-[Moment](src/playtest/resources/moments.tsv). The [reference](src/playtest/resources/expected.tsv) uses
-the independent piecewise definition below. Let t be the tick plus fraction
-reduced to the interval [0,8).
-
-| Local time | Expected height |
-| --- | --- |
-| 0 through 2 | 3 times t |
-| 2 through 5 | 6 |
-| 5 through 8 | 2 times (8 minus t) |
-
-The reference is reviewed data. The first line binds it to the SHA-256 of the
-Moments file. Keep changes to answers separate from candidate optimizations.
-A pass covers these scalar values only. It says nothing about game compatibility,
-draw calls, GPU time or frame spikes.
-
-## Development cache
-
-Use a Worldline v1 kit that includes `bytecode.jar` and the native
-`playtest` command. Set WORLDLINE_SDK to that installation or use the
-default `~/.local/share/worldline/v1`. The development workflow shares
-compiled product, unit test, spec and probe bytecode across matching
-worktrees. Tests and both projection recordings still execute every time.
-
-    WL_CACHE_LOG=1 ./aero check
-    ./aero playtest --name=phase
-
-The default cache lives under /dev/shm. Set WORLDLINE_CACHE to a private
-directory for a separate namespace. Build and test remain JDK-only.
-
-## Exercise the renderer
-
-    ./aero consumer /absolute/path/to/models
+    ./aero consumer /path/to/local/models
     ./aero chamber tower
-    ./aero chamber sparse
     ./aero lab tower
-    ./aero lab sparse
-    WL_PROFILER=/absolute/path/to/meter.so ./aero profile tower
     ./aero pixels
-
-Use a current Worldline kit with experiment and experiment.sh for Chamber,
-Lab and Profile. GAME_JDK selects the test JVM. Pixels uses the installed
-Worldline 3 runtime's rendering bridge, Clang and the EGL and desktop OpenGL
-development libraries on Linux. Set WL_RUNTIME for an alternate installation.
-
-Consumer opens local, same-stem OBJ and animation pairs. It samples every
-clip at 120 phases and checks vertex count. Chamber tests independent position,
-normal and UV expectations in 128 cohorts of 16 frames against an intentional
-one-floor error. Lab compares per-instance poses with eight retained phases in
-a fixed synthetic scene. Both paths submit the same triangles to a CPU sink.
-The pixel check covers a moving rectangle, two batch capacities and two loops.
-None of these tests measure game saves, live mod callbacks or presentation.
-
-### Local evidence from December 27, 2026
-
-The 12 matching OBJ and animation pairs in the private test assets from
-AeroModelLib 49719a1 loaded on Java 8. With MegaCrusher present, consumer
-also draws a 576-instance tower using per-instance sampling and then eight
-retained phases. All 3,151,872 submitted vertices matched in order, including
-position, texture coordinates and normal. This verifies the two submission
-paths against each other. It does not establish visual parity with the old mod.
-
-In the separate synthetic Lab case, the final build measured 140.1 to 51.2
-microseconds median per dense CPU frame. Its sparse case measured 21.4 to
-18.2 microseconds, with p99 rising from 57.7 to 61.0 microseconds. The
-direction of the sparse tail varied across runs. These are three ABBA rounds
-of 101 samples per JVM on a shared Ryzen 7 7700 WSL host. The synthetic
-model is one triangle. Do not apply its timing to the MegaCrusher tower.
-The separate Mesa test matched all RGB pixels in 16 frames on llvmpipe.
