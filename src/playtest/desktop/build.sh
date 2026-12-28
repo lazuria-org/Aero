@@ -19,8 +19,8 @@ compile=(javac -proc:none --release 8 -Xlint:-options -encoding UTF-8)
 "${compile[@]}" -cp "${CLASSIC_LIBS:?private ModLoader directory}/ml.jar:$game" -d "$out/mod" "$src/mod_AeroCheck.java"
 jar cf "$out/entry.jar" -C "$out/mod" .
 "${compile[@]}" -cp "$named:$deps/lwjgl-2.9.3.jar:$out/aero.jar:$out/aero-lwjgl.jar" \
-    -d "$out/classes" "$src/AeroClient.java"
-jar cf "$out/named.jar" -C "$out/classes" .
+    -d "$out/classes" "$src/AeroClient.java" examples/Press.java
+jar cf "$out/named.jar" -C "$out/classes" . -C examples models
 remap=(java -cp "$build/classes/core:$build/classes/spi:$build/classes/launch:$deps/*" lazuria.core.mapping.RemapTool)
 for ns in clientOfficial intermediary; do
     "${remap[@]}" --tiny "$deps/calamus-intermediary-gen2-b1.7.3-v2.jar" \

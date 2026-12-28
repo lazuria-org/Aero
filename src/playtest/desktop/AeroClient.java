@@ -84,6 +84,8 @@ public final class AeroClient extends Minecraft {
             submission=System.nanoTime()-now;
         };
         boolean stream, icon;
+        Press press;
+        Animator work;
 
         Machines(Model model, int texture) {
             this.model=model;
@@ -93,6 +95,12 @@ public final class AeroClient extends Minecraft {
         }
 
         @Override public void render(Entity e,double x,double y,double z,float yaw,float partial) {
+            if (press!=null) {
+                press.begin();
+                try { press.draw(work,0,1,x-.5,y-.5,z-.5); }
+                finally { press.end(); }
+                return;
+            }
             if (count==0) return;
             long start=System.nanoTime();
             hits++;
@@ -198,6 +206,19 @@ public final class AeroClient extends Minecraft {
         m.count=0;
         check(difference(empty,pixels())==0,"restored world");
         check(m.hits>0,"missing callback");
+        try (Press press = new Press(Assets.of(Press.class))) {
+            m.press=press;
+            m.work=press.createMachine();
+            byte[] open=pixels();
+            int[] events={0};
+            for (int i=0;i<8;i++) press.tick(m.work,true,(time,kind,name,locator) -> events[0]++);
+            byte[] shut=pixels();
+            int visible=difference(empty,open), travel=difference(open,shut);
+            check(visible>100 && travel>100 && events[0]==1,"packaged press");
+            check(difference(shut,pixels())==0 && events[0]==1,"press repeat");
+            System.out.println("PRESS visible="+visible+" moved="+travel+" events="+events[0]);
+        } finally { m.press=null; m.work=null; }
+        check(difference(empty,pixels())==0,"world after press");
     }
 
     private void state(Machines m) {

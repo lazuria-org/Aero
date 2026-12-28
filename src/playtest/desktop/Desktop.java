@@ -86,9 +86,11 @@ final class Desktop {
             throw new IOException("Timed out in "+root);
         }
         String output=new String(Files.readAllBytes(root.resolve("stdout")));
-        output.lines().filter(s -> s.startsWith("PIXELS ") || s.startsWith("GPU ") ||
-            s.startsWith("MEASURE ")).forEach(System.out::println);
-        if (proc.exitValue()!=0 || !output.contains("AERO_PASS")) throw new IOException("Client failed in "+root);
+        output.lines().filter(s -> s.startsWith("PIXELS ") || s.startsWith("GPU ") || s.startsWith("PRESS ")
+                || s.startsWith("MEASURE ") || s.startsWith("SETUP_NS ") || s.startsWith("SECOND_NS "))
+                .forEach(System.out::println);
+        if (proc.exitValue()!=0 || !output.contains("AERO_PASS") || !output.contains("PRESS visible="))
+            throw new IOException("Client failed in "+root);
         if ((loader.equals("forge") && !output.contains("AERO_FORGE 1.0.6"))
                 || (loader.equals("modloader") && !output.contains("AERO_MODLOADER"))
                 || (station && !output.contains("Finished Station API setup"))
