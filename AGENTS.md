@@ -14,12 +14,12 @@ No sibling checkout paths, copied verification engines or game archives.
 New general verification capabilities belong in Worldline. The old library's
 experiments are research leads and must be validated against this code.
 
-Consult `LAZURIA_DOCS` or the adjacent `../lazuria-docs` checkout for the
-shared guides. Read `$LAZURIA_DOCS/AGENTS.md`, `$LAZURIA_DOCS/docs/playtest/project-layout.md`
-and `$LAZURIA_DOCS/docs/aero/animation.md` before changing the public API or test layout.
-Keep the guides in sync and run `java Docs.java` there. Treat `archive/`
-as historical material. The documentation checkout is optional for builds
-and tests. Report a missing guide update separately.
+Keep guides under `docs/` in the same commit as the behavior they describe.
+Review each public page before setting `publish: true` in its front matter.
+LazuriaDocs collects pinned commits. Never edit generated site pages by hand.
+Builds and offline tests must work without a documentation checkout.
+Read [animation](docs/animation.md) and [models](docs/models.md) before changing the public API.
+Use the [Playtest layout](https://github.com/lazuria-org/Worldline/blob/main/docs/playtest/project-layout.md) for new specs.
 
 Run `./aero test` and `./aero check`. Use `./aero playtest` for a focused
 spec run. Review the packaged JAR when changing the

@@ -5,6 +5,9 @@ core handles local assets, clocks and poses on every loader. The LWJGL 2
 adapter draws in the current game context. No game classes, agents, network
 access, loader hooks, native binaries or verification tools ship with Aero.
 
+See [animation](docs/animation.md) for a first curve and [models](docs/models.md)
+for asset loading, playback and drawing from a mod.
+
 ## Use it in a mod
 
 Add `aero.jar` to your compile and runtime classpaths. For OpenGL add
