@@ -24,7 +24,40 @@ public final class ModelTest {
         pose.draw((name,data,x,y,z) -> seen[0] = data.clone(),0,0,0);
         return seen[0];
     }
+    private static void batches(int capacity) {
+        // Straddle both the transfer boundary and the consumer's draw boundary.
+        int total = capacity * 2 + 1;
+        int[] seen = {0};
+        Batch batch = new Batch(capacity,(data,n) -> {
+            check(data.isReadOnly() && data.isDirect() && data.remaining() == n*8);
+            check(n == Math.min(capacity,total-seen[0])*3);
+            while (data.hasRemaining()) {
+                int i = seen[0]++;
+                for (int k = 0; k < 3; k++) {
+                    check(data.get() == i && data.get() == k);
+                    check(data.get() == 0 && data.get() == 0 && data.get() == (i%2 == 0 ? 1 : 0));
+                    check(data.get() == i + (k == 1 ? 1 : 0));
+                    check(data.get() == -1 + (k == 2 && i%2 == 0 ? 1 : 0));
+                    check(data.get() == .5f);
+                }
+            }
+        });
+        float[] triangle = {0,0,0,0,0, 1,0,0,0,1, 0,1,0,0,2};
+        batch.begin();
+        batch.draw("discard",triangle,-1,0,0);
+        batch.cancel();
+        batch.begin();
+        for (int i = 0; i < total; i++) {
+            triangle[3] = triangle[8] = triangle[13] = i;
+            triangle[11] = 1 - i%2;
+            batch.draw("part",triangle,i,-1,.5);
+        }
+        batch.end();
+        check(seen[0] == total && batch.draws() == 3 && batch.vertices() == total*3);
+    }
+
     public static void main(String[] args) throws Exception {
+        for (int capacity : new int[]{1,255,256,257,513,4096}) batches(capacity);
         Mesh triangle = Mesh.obj(new StringReader(TRI));
         Mesh target = Mesh.obj(new StringReader(TRI.replace("v 1 0","v 3 0")));
         Model model = new Model(triangle,RIG);

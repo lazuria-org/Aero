@@ -15,6 +15,8 @@ game=${WL_REFERENCE_JAR:?original client}
 mkdir "$out"
 cp build/{aero,aero-lwjgl}.jar "$out"
 compile=(javac -proc:none --release 8 -Xlint:-options -encoding UTF-8)
+"${compile[@]}" -cp "$deps/lwjgl-2.9.3.jar:$out/aero.jar:$out/aero-lwjgl.jar" \
+    -d "$out/upload" "$src/UploadTrial.java"
 "${compile[@]}" -cp "$deps/fabric-loader-0.19.3.jar" -d "$out/boot" "$src/KnotBoot.java"
 "${compile[@]}" -cp "${CLASSIC_LIBS:?private ModLoader directory}/ml.jar:$game" -d "$out/mod" "$src/mod_AeroCheck.java"
 jar cf "$out/entry.jar" -C "$out/mod" .
