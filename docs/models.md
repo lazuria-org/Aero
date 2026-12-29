@@ -102,6 +102,12 @@ draw per visible instance. For an existing CPU path use Pose.draw with
 a Sink or a Batch. A Batch.Target consumes direct GL_T2F_N3F_V3F triangles
 synchronously. Never retain the borrowed buffer.
 
+Reuse a Batch across frames. It packs groups of up to 256 triangles
+in a reusable array (at most 24 KiB) before copying to direct storage.
+The LWJGL renderer uploads a changed pose of up to 4,096 triangles
+in one buffer call. Larger poses share one allocation across multiple
+transfers. The same JARs handle both sizes.
+
 ## Verify
 
 From an Aero checkout under Linux or WSL, set LWJGL to a local 2.9.3 JAR

@@ -22,7 +22,7 @@ public final class Renderer implements Instances.Target, AutoCloseable {
     private final Page[] pages;
     private final Batch staging = new Batch(4096,this::upload);
     private final Thread owner = Thread.currentThread();
-    private long clock, offset;
+    private long clock, offset, poseBytes;
     private int bound, uploads, draws;
     private boolean closed, active;
     private Material current;
@@ -178,14 +178,13 @@ public final class Renderer implements Instances.Target, AutoCloseable {
         if (page.pose != pose || page.revision != revision) {
             page.pose = null;
             offset = 0;
-            long bytes = 32L*pose.model().vertices();
-            glBufferData(GL_ARRAY_BUFFER,bytes,GL_STREAM_DRAW);
+            poseBytes = 32L*pose.model().vertices();
             staging.begin();
             try {
                 pose.draw(staging,0,0,0);
                 staging.end();
             } finally { staging.cancel(); }
-            if (offset != bytes) throw new IllegalStateException("incomplete upload");
+            if (offset != poseBytes) throw new IllegalStateException("incomplete upload");
             page.pose = pose;
             page.revision = revision;
             uploads++;
@@ -197,8 +196,15 @@ public final class Renderer implements Instances.Target, AutoCloseable {
     }
 
     private void upload(FloatBuffer data, int vertices) {
-        glBufferSubData(GL_ARRAY_BUFFER,offset,data);
-        offset += 32L*vertices;
+        long bytes = 32L*vertices;
+        // A complete pose only needs one call. Larger poses share one store across batches.
+        if (offset == 0 && bytes == poseBytes) {
+            glBufferData(GL_ARRAY_BUFFER,data,GL_STREAM_DRAW);
+        } else {
+            if (offset == 0) glBufferData(GL_ARRAY_BUFFER,poseBytes,GL_STREAM_DRAW);
+            glBufferSubData(GL_ARRAY_BUFFER,offset,data);
+        }
+        offset += bytes;
     }
 
     public void end() {

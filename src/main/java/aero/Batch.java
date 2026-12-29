@@ -15,6 +15,9 @@ public final class Batch implements Pose.Sink, Instances.Target {
     private final Target target;
     private final FloatBuffer buffer;
     private final FloatBuffer view;
+    // Copy whole triangles to direct storage in groups, with at most 24 KiB of scratch.
+    private final float[] packet;
+    private int used;
     private boolean active;
     private int submitted, calls;
 
@@ -23,11 +26,12 @@ public final class Batch implements Pose.Sink, Instances.Target {
         this.target = java.util.Objects.requireNonNull(target);
         buffer = ByteBuffer.allocateDirect(triangles * 3 * 8 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer();
         view = buffer.asReadOnlyBuffer();
+        packet = new float[Math.min(triangles,256)*24];
     }
 
     public void begin() {
         if (active) throw new IllegalStateException("unfinished batch");
-        submitted = calls = 0;
+        submitted = calls = used = 0;
         buffer.clear();
         active = true;
     }
@@ -44,22 +48,42 @@ public final class Batch implements Pose.Sink, Instances.Target {
         if (data.length % 15 != 0 || !Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z))
             throw new IllegalArgumentException("invalid triangle batch");
         for (int i = 0; i < data.length; i += 15) {
-            if (buffer.remaining() < 24) flush();
+            if (used == packet.length || used == buffer.remaining()) {
+                drain();
+                if (!buffer.hasRemaining()) flush();
+            }
             double ax = data[i+5]-(double)data[i], ay = data[i+6]-(double)data[i+1], az = data[i+7]-(double)data[i+2];
             double bx = data[i+10]-(double)data[i], by = data[i+11]-(double)data[i+1], bz = data[i+12]-(double)data[i+2];
             double dx = ay*bz-az*by, dy = az*bx-ax*bz, dz = ax*by-ay*bx;
             double norm = Math.sqrt(dx*dx + dy*dy + dz*dz);
             if (norm == 0) norm = 1;
-            for (int k = i; k < i + 15; k += 5) {
-                buffer.put(data[k+3]).put(data[k+4]);
-                buffer.put((float)(dx/norm)).put((float)(dy/norm)).put((float)(dz/norm));
-                buffer.put((float)(data[k]+x)).put((float)(data[k+1]+y)).put((float)(data[k+2]+z));
-            }
+            float nx = (float)(dx/norm), ny = (float)(dy/norm), nz = (float)(dz/norm);
+            int at = used;
+            vertex(at,    data,i,   nx,ny,nz,x,y,z);
+            vertex(at+8,  data,i+5, nx,ny,nz,x,y,z);
+            vertex(at+16, data,i+10,nx,ny,nz,x,y,z);
+            used = at+24;
             submitted += 3;
         }
     }
 
+    private void vertex(int at, float[] data, int k, float nx, float ny, float nz,
+                        double x, double y, double z) {
+        packet[at]=data[k+3]; packet[at+1]=data[k+4];
+        packet[at+2]=nx; packet[at+3]=ny; packet[at+4]=nz;
+        packet[at+5]=(float)(data[k]+x);
+        packet[at+6]=(float)(data[k+1]+y);
+        packet[at+7]=(float)(data[k+2]+z);
+    }
+
+    private void drain() {
+        if (used == 0) return;
+        buffer.put(packet,0,used);
+        used = 0;
+    }
+
     private void flush() {
+        drain();
         if (buffer.position() == 0) return;
         view.clear();
         view.limit(buffer.position());
@@ -81,6 +105,7 @@ public final class Batch implements Pose.Sink, Instances.Target {
     }
 
     public void cancel() {
+        used = 0;
         buffer.clear();
         active = false;
     }

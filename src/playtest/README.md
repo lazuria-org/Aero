@@ -100,6 +100,51 @@ and the original empty scene after drawing. The example check loads Press.java
 and its two JSON resources, checks movement and one impact after eight ticks
 and repeats a render without advancing time.
 
+## Packing and upload trial on December 29, 2026
+
+The private desktop build compiles `UploadTrial` under `upload/`. Run it
+with that directory, both JARs and LWJGL 2.9.3 on the class path, plus the
+matching LWJGL natives. The test uses a Pbuffer and synthetic geometry.
+On an RTX 4060 under Windows it read back every UV, normal and position
+for models with 1, 4,095, 4,096, 4,097 and 8,193 triangles. All 15 poses
+matched on both Java 8 and 21. A second draw reused the resident pose.
+The previous buffer binding was restored. The offline tests also cover
+cancellation and nonaligned batches. The Worldline tower Chamber
+(seed 768) found zero differences and caught the planted error in
+all 128 groups.
+The separate software pixel check matched all 16 reference frames.
+
+The in-game trials used JDK 21, StationAPI 2.0.0-alpha.6.5, Boron
+(`1ccd3375` JAR hash prefix), a prepared world and a 960 by 540 window.
+The animated model has 5,472 vertices in 152 parts. The renderer holds
+up to eight poses. Each row pools two fresh JVMs, three laps per process,
+960 measured frames per lap after warmup. All values are milliseconds.
+The callback includes placement, drawing and pose changes. Frame time
+includes the entire game, the GL drain and display update.
+
+| Trial | Implementation | Callback median | Callback p99 | Frame median | Frame p99 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| ABBA | Previous Java | 0.804 | 1.593 | 4.989 | 17.286 |
+| ABBA | Grouped Java | 0.677 | 1.388 | 4.720 | 16.766 |
+| BAAB | Grouped Java | 0.692 | 1.403 | 4.753 | 15.628 |
+| BAAB | C via JNI | 0.700 | 1.408 | 4.704 | 15.894 |
+
+The first pair compares the previous library at `597ce7c` with grouped
+packing and the new LWJGL upload. Median callback time fell by 15.7%
+and median frame time fell by 5.4% on this trip. The second pair holds
+the new LWJGL adapter fixed and substitutes an external C implementation
+of vertex packing, including normal calculation. The first and last
+runs used C. All eight launches passed. In the one frame over 100 ms,
+simulation took 100.22 ms, the callback took 0.70 ms and the GC counter
+did not advance.
+
+The native trial matched the packed float bits of 73 poses on Linux
+x64. Even though it beat the previous Java packing loop in isolation,
+the two implementations had similar in-game costs after grouping.
+Process-to-process variation exceeded the difference between them.
+The release keeps the Java path and has no native packing dependency.
+These figures describe the measured scene on one workstation.
+
 ## Local observations on December 27, 2026
 
 Windows, RTX 4060, 960×540, fixed camera, hidden canvas, VSync disabled.
