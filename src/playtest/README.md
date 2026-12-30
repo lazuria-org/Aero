@@ -193,3 +193,15 @@ per loaded renderer class. JVM scheduling, driver stalls, terrain rebuilds,
 saving and mod interactions can still cause long frames. This fixture
 does not simulate multiplayer, old pack saves, arbitrary mod combinations,
 server ticks or visible monitor presentation.
+
+## Mod pack startup
+
+The desktop driver build also writes `aero-pack-test.jar` in its private
+output directory. Add it to the mods directory of a disposable copy of
+the pack in both arms of the Worldline Mango or Boron Silver test. Keep
+it out of published distributions. Its ModLoader entry point exercises
+the core without a graphics context. It requires all three vertices of
+an animated triangle to follow 32 poses in five batches. Require exactly
+one `AERO_PACK poses=32 draws=5` line in each game log. This establishes
+startup and CPU batching in that pack. Test actual GPU uploads with the
+desktop fixture separately.

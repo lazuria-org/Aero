@@ -20,6 +20,9 @@ compile=(javac -proc:none --release 8 -Xlint:-options -encoding UTF-8)
 "${compile[@]}" -cp "$deps/fabric-loader-0.19.3.jar" -d "$out/boot" "$src/KnotBoot.java"
 "${compile[@]}" -cp "${CLASSIC_LIBS:?private ModLoader directory}/ml.jar:$game" -d "$out/mod" "$src/mod_AeroCheck.java"
 jar cf "$out/entry.jar" -C "$out/mod" .
+"${compile[@]}" -cp "$out/aero.jar:$CLASSIC_LIBS/ml.jar:$game" -d "$out/pack" "$src/mod_AeroPack.java"
+cp "$out/aero.jar" "$out/aero-pack-test.jar"
+jar uf "$out/aero-pack-test.jar" -C "$out/pack" .
 "${compile[@]}" -cp "$named:$deps/lwjgl-2.9.3.jar:$out/aero.jar:$out/aero-lwjgl.jar" \
     -d "$out/classes" "$src/AeroClient.java" examples/Press.java
 jar cf "$out/named.jar" -C "$out/classes" . -C examples models
